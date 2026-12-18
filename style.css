@@ -600,6 +600,7 @@ kbd {
 .dan-rung.lost { color: var(--danger); border-color: rgba(255, 90, 90, 0.6); }
 .dan-score { font-size: 38px; font-weight: 800; letter-spacing: 0.05em; min-height: 0; }
 .dan-score:empty { display: none; }
+.dan-score.cleared { color: #ffd23f; text-shadow: 0 0 14px rgba(255, 210, 63, 0.45); }
 #danTitle { font-size: 26px; }
 #danActions.busy::before {
     content: ''; grid-column: 1 / -1; justify-self: center;

@@ -60,13 +60,14 @@ export class DanFlow {
     }
 
     // ---------- 試合の合間 ----------
-    showBetween({ title, desc, tone }) {
+    // score を渡すと、その試合数を表示する（突破したときに、突破した難易度の最終スコアを見せる）
+    showBetween({ title, desc, tone, score, scoreTone }) {
         const s = this.state;
         const game = s.wins + s.losses + 1;
         this.show({
             step: `${this.stageLabel} 戦 ・ 第${game}試合`,
-            title, tone, desc,
-            score: `${s.wins} - ${s.losses}`,
+            title, tone, desc, scoreTone,
+            score: score ?? `${s.wins} - ${s.losses}`,
             next: '試合開始', quit: 'やめる'
         });
     }
@@ -114,6 +115,7 @@ export class DanFlow {
             const now = DAN_LEVELS[r.stage];   // Easy を突破 → 少なくとも「初段」
             this.showBetween({
                 title: `${cleared} 突破！`, tone: 'win',
+                score: `${before.wins + 1} - ${before.losses}`, scoreTone: 'cleared',
                 desc: `「${now.name}」確定。次は ${this.stageLabel} です`
             });
         } else if (kind === 'win') {
@@ -154,13 +156,14 @@ export class DanFlow {
     }
 
     // ---------- 画面 ----------
-    show({ step, title, titleColor, tone, desc = '', score = '', busy = false, next = null, quit = null, ladderFinal }) {
+    show({ step, title, titleColor, tone, desc = '', score = '', scoreTone = '', busy = false, next = null, quit = null, ladderFinal }) {
         $('danStep').textContent = step || '';
         const t = $('danTitle');
         t.textContent = title || '';
         t.className = 'sheet-title' + (tone ? ` ${tone}` : '');
         t.style.color = titleColor || '';
         $('danScore').textContent = score;
+        $('danScore').className = 'dan-score num' + (scoreTone ? ` ${scoreTone}` : '');
         $('danDesc').textContent = desc;
         this.renderLadder(ladderFinal);
         $('danNextBtn').classList.toggle('hidden', !next);
