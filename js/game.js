@@ -766,7 +766,7 @@ export class TetrisGame {
             soundManager.playTSpin();
         } else if (data.count === 4) {
             this.score += 800 * this.level;
-            actionText += 'TETRIS!';
+            actionText += 'QUAD!';
             garbageToSend = 4 + btbBonus;
             kind = 'tetris';
             soundManager.playTetris();

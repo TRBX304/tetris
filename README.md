@@ -1,4 +1,4 @@
-# TETRIS-LIKE リニューアル版
+# TETLIKE（旧 TETRIS-LIKE）リニューアル版
 
 ## ファイル構成
 - index.html / style.css / manifest.json / sw.js … サイト本体（Cloudflare Pagesにそのまま置く）
@@ -47,7 +47,7 @@ ES Modules を使っているので、ファイルを直接開くのではなく
    - 新しく追加: `player`, `dan`, 共通コード `_shared/common.ts`
    - 書き換え: `session-start`, `verify-and-save`, `get-ranking`, `log-ops`（CORSのみ）
    - CLI なら `supabase functions deploy`（`_shared` も一緒に入る）
-4. **最後にサイト本体をデプロイする**（sw.js のキャッシュ名は `tetris-like-v4` に上げてある）
+4. **最後にサイト本体をデプロイする**（sw.js のキャッシュ名は `tetlike-v5` に上げてある）
 
 ### 仕組み
 - ランキング: ゲーム終了時、**今週の自己ベストを更新したときだけ**自動で送る（今月・全期間のベストは必ずこれに含まれる）。

@@ -1,6 +1,6 @@
 {
-  "name": "TETRIS-LIKE",
-  "short_name": "TETRIS-LIKE",
+  "name": "TETLIKE",
+  "short_name": "TETLIKE",
   "description": "AIと対戦できるブラウザ版の落ちものパズル",
   "start_url": "./",
   "scope": "./",

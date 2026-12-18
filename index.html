@@ -4,18 +4,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="theme-color" content="#0b0e17">
-    <meta name="description" content="AIと対戦できるテトリス風ゲーム、世界ランキングでタイムアタックもできるブラウザ版テトリス。スマホ・PC対応、AI観戦モード搭載。インストール不要ですぐ遊べる、ホーム画面に追加可能なPWA対応">
+    <meta name="description" content="AIやオンラインで対戦できる落ちものパズル。世界ランキングと段位認定に挑戦できるブラウザゲーム。スマホ・PC対応、AI観戦モード搭載。インストール不要ですぐ遊べる、ホーム画面に追加可能なPWA対応">
     <meta name="robots" content="index, follow">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="TETRIS-LIKE | AIと対戦できるブラウザ版テトリス風ゲーム">
-    <meta property="og:description" content="世界ランキングに挑戦できるブラウザ版テトリス。スマホ・PC対応、AI観戦モード搭載。インストール不要ですぐ遊べる落ちものパズル">
+    <meta property="og:title" content="TETLIKE | AIと対戦できる落ちものパズル">
+    <meta property="og:description" content="世界ランキングと段位認定に挑戦できる落ちものパズル。スマホ・PC対応、AI観戦モード搭載。インストール不要ですぐ遊べる落ちものパズル">
     <meta property="og:image" content="https://tetris-like.pages.dev/ogp.png">
     <meta property="og:url" content="https://tetris-like.pages.dev/">
-    <meta property="og:site_name" content="TETRIS-LIKE">
+    <meta property="og:site_name" content="TETLIKE">
     <meta property="og:locale" content="ja_JP">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="TETRIS-LIKE | AIと対戦できるブラウザ版テトリス風ゲーム">
-    <meta name="twitter:description" content="世界ランキングに挑戦できるブラウザ版テトリス。スマホ・PC対応、AI観戦モード搭載。インストール不要ですぐ遊べる">
+    <meta name="twitter:title" content="TETLIKE | AIと対戦できる落ちものパズル">
+    <meta name="twitter:description" content="世界ランキングと段位認定に挑戦できる落ちものパズル。スマホ・PC対応、AI観戦モード搭載。インストール不要ですぐ遊べる">
     <meta name="twitter:image" content="https://tetris-like.pages.dev/ogp.png">
     <link rel="icon" href="/icon-192.png">
     <link rel="manifest" href="manifest.json">
@@ -24,21 +24,21 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@500;700&display=swap" rel="stylesheet">
     <!-- Cloudflare Web Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "0b45464586344910a274a959d7a31fde"}'></script><!-- End Cloudflare Web Analytics -->
-    <title>TETRIS-LIKE | AIと対戦できるブラウザ版テトリス風ゲーム</title>
+    <title>TETLIKE | AIと対戦できる落ちものパズル</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <div class="stars-background" id="starsBackground" aria-hidden="true"></div>
 
     <section class="visually-hidden">
-        <h2>ホーム画面に追加できるテトリス風ゲーム</h2>
-        <p>このテトリス風ゲームはPWA対応のブラウザゲームです。スマートフォンでは「ホーム画面に追加」することで、アプリのようにワンタップで起動できます。インストール不要で、オフラインでも遊べる設計になっています。</p>
+        <h2>ホーム画面に追加できる落ちものパズル</h2>
+        <p>この落ちものパズルはPWA対応のブラウザゲームです。スマートフォンでは「ホーム画面に追加」することで、アプリのようにワンタップで起動できます。インストール不要で、オフラインでも遊べる設計になっています。</p>
     </section>
 
     <!-- ================= ホーム ================= -->
     <main id="homeScreen" class="screen home">
         <header class="home-header">
-            <h1 class="logo"><span class="logo-blocks" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span data-app-name>TETRIS-LIKE</span></h1>
+            <h1 class="logo"><span class="logo-blocks" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span data-app-name>TETLIKE</span></h1>
             <div class="header-actions">
                 <button class="icon-btn" data-open="settingsModal" aria-label="設定">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>

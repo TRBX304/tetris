@@ -3,7 +3,7 @@
 // ===========================================
 
 // サイト名（名前を変えるときはここと manifest.json だけ書き換える）
-export const APP_NAME = 'TETRIS-LIKE';
+export const APP_NAME = 'TETLIKE';
 
 // Supabase
 export const SUPABASE_URL = 'https://tbyixmuibbvhogirfbxa.supabase.co';
