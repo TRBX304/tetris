@@ -51,3 +51,37 @@ export function bestValue(mode) {
     const r = list[0];
     return mode === 'normal' ? r.score : mode === 'sprint1m' ? r.lines : r.time;
 }
+
+// ===========================================
+// 今週の自己ベスト（世界ランキングに自動で送るかの判定用）
+// 今週のベストを更新した記録だけ送れば、今月・全期間のベストも必ず含まれる
+// 週は月曜0時（日本時間）で切り替える。サーバーの get_ranking と同じ区切り
+// ===========================================
+const WEEK_KEY = 'tetrisWeekBest';
+
+export function weekKey(now = Date.now()) {
+    const jst = new Date(now + 9 * 3600 * 1000);          // UTCの関数で読むと日本時間になる
+    const back = (jst.getUTCDay() + 6) % 7;               // 月曜からの日数
+    const monday = new Date(Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate() - back));
+    return monday.toISOString().slice(0, 10);
+}
+
+function better(mode, a, b) {
+    if (mode === 'normal' || mode === 'sprint1m') return a > b;
+    return a < b;
+}
+
+export function beatsWeekBest(mode, value) {
+    let all = {};
+    try { all = JSON.parse(localStorage.getItem(WEEK_KEY) || '{}'); } catch { /* ignore */ }
+    const rec = all[mode];
+    if (!rec || rec.week !== weekKey()) return true;
+    return better(mode, value, rec.value);
+}
+
+export function saveWeekBest(mode, value) {
+    let all = {};
+    try { all = JSON.parse(localStorage.getItem(WEEK_KEY) || '{}'); } catch { /* ignore */ }
+    all[mode] = { week: weekKey(), value };
+    try { localStorage.setItem(WEEK_KEY, JSON.stringify(all)); } catch { /* ignore */ }
+}

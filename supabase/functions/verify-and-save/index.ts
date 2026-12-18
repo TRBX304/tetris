@@ -1,11 +1,5 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-
-const CORS = {
-    'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'authorization, content-type',
-};
+import { CORS, adminClient, getUserId } from '../_shared/common.ts';
 
 // =============================================
 // テトリスのゲームルール定数
@@ -239,7 +233,7 @@ function validateSeqContinuity(logRows: any[]): boolean {
 // =============================================
 async function checkRateLimit(supabase: any, ipHash: string): Promise<boolean> {
     const WINDOW_MS = 60 * 60 * 1000;
-    const MAX_SUBMITS = 10;
+    const MAX_SUBMITS = 60;   // 自動送信になったので増やした（送るのは今週の自己ベスト更新時だけ）
 
     const { data } = await supabase
         .from('rate_limits').select('*')
@@ -288,14 +282,12 @@ serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
 
     try {
-        const supabase = createClient(
-            Deno.env.get('SUPABASE_URL')!,
-            Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-        );
+        const supabase = adminClient();
 
-        const { session_token, player_name } = await req.json();
+        // 名前は送らない（プレイヤーの名前を使う）。ランキングの登録は自動
+        const { session_token } = await req.json();
 
-        if (!session_token || !player_name?.trim()) {
+        if (!session_token) {
             return Response.json({ error: 'invalid_params' }, { status: 400, headers: CORS });
         }
 
@@ -311,6 +303,13 @@ serve(async (req) => {
             return Response.json({ ok: false, error: 'already_saved' }, { headers: CORS });
         }
 
+        // ── プレイヤー確認（匿名ログインした本人のセッションだけ） ──
+        const userId = await getUserId(req, supabase);
+        if (!session.player_id || session.player_id !== userId) {
+            return Response.json({ ok: false, error: 'no_player' }, { headers: CORS });
+        }
+        const { data: player } = await supabase.from('players').select('name').eq('id', userId).single();
+
         // ── レートリミット ──
         const allowed = await checkRateLimit(supabase, session.ip_hash);
         if (!allowed) {
@@ -324,7 +323,7 @@ serve(async (req) => {
             .order('seq', { ascending: true });
 
         // seq 連続性
-        if (!validateSeqContinuity(logRows)) {
+        if (!validateSeqContinuity(logRows ?? [])) {
             console.warn(`[REJECT] seq_gap | session=${session_token} | mode=${session.mode}`);
             await markVerified(supabase, session_token);
             return fail(CORS, 'verify_failed');
@@ -398,7 +397,8 @@ serve(async (req) => {
         // ── モード別スコア計算・検証 ──
         const scoreRow: Record<string, any> = {
             session_token,
-            player_name: player_name.trim().slice(0, 16),
+            player_name: player?.name ?? '名無し',   // 表示には players.name を使う（これは記録時点の控え）
+            player_id: userId,
             mode: session.mode,
             region: req.headers.get('cf-ipcountry') || 'UNKNOWN',
             is_flagged: isFlagged,
@@ -468,7 +468,7 @@ serve(async (req) => {
             .update({ is_verified: true, finished_at: new Date() })
             .eq('session_token', session_token);
 
-        console.log(`[OK] mode=${session.mode} | player=${player_name} | flagged=${isFlagged} | score=${JSON.stringify({score:scoreRow.score, lines:scoreRow.lines, time_ms:scoreRow.time_ms})}`);
+        console.log(`[OK] mode=${session.mode} | player=${userId} | flagged=${isFlagged} | score=${JSON.stringify({score:scoreRow.score, lines:scoreRow.lines, time_ms:scoreRow.time_ms})}`);
         return Response.json({ ok: true, is_flagged: isFlagged, ...scoreRow }, { headers: CORS });
 
     } catch (e) {

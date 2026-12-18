@@ -1,13 +1,18 @@
 // ===========================================
 // 画面まわり（ホーム・ゲーム画面・オーバーレイ・設定）
 // ===========================================
-import { APP_NAME, BOARD_WIDTH, BOARD_HEIGHT, MODE_LABELS, SPRINT_DURATION_MS } from './config.js';
+import {
+    APP_NAME, BOARD_WIDTH, BOARD_HEIGHT, MODE_LABELS, SPRINT_DURATION_MS,
+    DAN_LEVELS, danInfo, DEFAULT_PLAYER_NAME
+} from './config.js';
 import { TetrisGame } from './game.js';
 import { BattleManager, DIFFICULTY_LABELS } from './battle.js';
 import { soundManager, bgmManager } from './audio.js';
 import { settings, setSetting, isTouchDevice } from './settings.js';
-import { getRecords, formatTime, formatValue, bestValue } from './records.js';
-import { fetchWorldRanking, clearRankingCache } from './ranking.js';
+import { getRecords, formatTime, formatValue, bestValue, beatsWeekBest, saveWeekBest } from './records.js';
+import { fetchWorldRanking, clearRankingCache, fetchMe, saveName, fetchDanStats } from './ranking.js';
+import { getMyPid } from './auth.js';
+import { DanFlow } from './dan.js';
 import { setupInput } from './input.js';
 import { OnlineRoom, OnlineBattle } from './online.js';
 
@@ -19,8 +24,16 @@ let aiMode = false;         // AI観戦モード
 let currentMode = 'normal';
 let room = null;            // オンライン対戦の部屋
 let online = null;          // オンライン対戦の試合
+let dan = null;             // 段位認定の進行（DanFlow）
 
-const rankState = { scope: 'mine', mode: 'normal', period: '30d' };
+const rankState = { scope: 'mine', mode: 'normal', period: 'all', filterOpen: false };
+
+// 自分の名前と段位（サーバーから取ったものを localStorage にも控えておく）
+const PROFILE_KEY = 'tetrisProfile';
+let profile = (() => {
+    try { return JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null') || { name: DEFAULT_PLAYER_NAME, dan: null }; }
+    catch { return { name: DEFAULT_PLAYER_NAME, dan: null }; }
+})();
 
 // 操作対象のゲーム（入力用）
 function activeGame() {
@@ -111,6 +124,7 @@ function showGameScreen() {
 function goHome() {
     teardown();
     leaveRoom();
+    dan = null;
     bgmManager.stop();
     $('gameScreen').classList.add('hidden');
     $('homeScreen').classList.remove('hidden');
@@ -185,11 +199,26 @@ function startGame(mode) {
 let lastBattle = null;
 
 function startBattle(difficulty) {
+    dan = null;
+    lastBattle = { difficulty, aiVsAi: aiMode };
+    const label = `${aiMode ? 'AI vs AI' : 'AI対戦'} ・ ${DIFFICULTY_LABELS[difficulty]}`;
+    runBattle(difficulty, aiMode, label, (title, kind) => {
+        setTimeout(() => showBattleResult(title, kind), 500);
+    });
+}
+
+// 段位認定の1試合（普段のAI対戦と同じ。終わったら DanFlow に結果を渡す）
+function startDanMatch(difficulty, label, onEnd) {
+    runBattle(difficulty, false, label, (title, kind) => {
+        setTimeout(() => onEnd(kind), 600);
+    });
+}
+
+function runBattle(difficulty, aiVsAi, label, onEnd) {
     teardown();
     leaveRoom();
     updateLayout();
     setOpponentLabel('AI');
-    lastBattle = { difficulty, aiVsAi: aiMode };
     prepareAudio();
     showGameScreen();
 
@@ -200,10 +229,10 @@ function startBattle(difficulty) {
     $('levelStat').classList.add('hidden');
     $('remainStat').classList.add('hidden');
     $('timeDisplay').textContent = '';
-    $('modeInfo').textContent = `${aiMode ? 'AI vs AI' : 'AI対戦'} ・ ${DIFFICULTY_LABELS[difficulty]}`;
-    updateControlsVisibility(aiMode);
+    $('modeInfo').textContent = label;
+    updateControlsVisibility(aiVsAi);
 
-    battle = new BattleManager(difficulty, aiMode, {
+    battle = new BattleManager(difficulty, aiVsAi, {
         blockSizeFn,
         compact: isCompact(),
         popupEl: $('boardPopup'),
@@ -214,9 +243,7 @@ function startBattle(difficulty) {
             $('aiScoreDisplay').textContent = ag.score.toLocaleString();
             $('aiLinesDisplay').textContent = ag.linesCleared;
         },
-        onEnd(title, kind) {
-            setTimeout(() => showBattleResult(title, kind), 500);
-        }
+        onEnd
     });
     battle.start();
 }
@@ -255,17 +282,47 @@ function showResult(kind, g) {
         }
     }
 
-    // 世界ランキング登録（セッションがあるときだけ）
-    const canRegister = g.rs && g.rs.token && (g.mode !== 'normal' || g.score > 0);
-    $('registerArea').classList.toggle('hidden', !canRegister);
-    const btn = $('registerBtn');
-    btn.disabled = false;
-    btn.textContent = '世界ランキングに登録';
-    $('registerMsg').textContent = '';
-    $('registerMsg').className = 'register-msg';
-    $('playerName').value = localStorage.getItem('lastPlayerName') || '';
-
+    $('registerArea').classList.add('hidden');
     $('resultOverlay').classList.remove('hidden');
+
+    // 世界ランキングへ自動で記録（今週の自己ベストを更新したときだけ）
+    if (g.rs && g.rs.token && g.rs.ranked && (g.mode !== 'normal' || g.score > 0) && beatsWeekBest(g.mode, value)) {
+        autoSubmit(g, value);
+    }
+}
+
+async function autoSubmit(g, value) {
+    const msg = $('registerMsg');
+    $('resultName').textContent = profile.name;
+    $('resultName').style.color = danInfo(profile.dan).color;
+    msg.textContent = '世界ランキングに記録しています…';
+    msg.className = 'register-msg';
+    $('registerArea').classList.remove('hidden');
+
+    const r = await g.submitRanking();
+    if (g !== game) return;
+    if (r.ok) {
+        saveWeekBest(g.mode, value);
+        clearRankingCache();
+        rankState.scope = 'world';
+        rankState.mode = g.mode;
+        msg.textContent = r.is_flagged ? '記録しました（確認のため、反映されないことがあります）' : '世界ランキングに記録しました';
+        // 初めての記録で名前を決めていなければ、ここで聞く
+        if (profile.name === DEFAULT_PLAYER_NAME && !localStorage.getItem('tetrisNameAsked')) {
+            localStorage.setItem('tetrisNameAsked', '1');
+            openNameModal('はじめての記録です！ランキングに出る名前を決めましょう（あとからでも変えられます）');
+        }
+    } else {
+        const errors = {
+            verify_failed: '記録を確認できなかったため、ランキングには載りません',
+            flush_failed: '通信できなかったため、ランキングに記録できませんでした',
+            network: '通信できなかったため、ランキングに記録できませんでした',
+            rate_limited: '記録が多すぎるため、しばらく記録できません',
+            no_player: 'ログインできなかったため、ランキングに記録できませんでした'
+        };
+        msg.textContent = errors[r.error] || 'ランキングに記録できませんでした';
+        msg.className = 'register-msg error';
+    }
 }
 
 function showBattleResult(title, kind) {
@@ -280,55 +337,29 @@ function showBattleResult(title, kind) {
     $('resultOverlay').classList.remove('hidden');
 }
 
-async function submitRanking() {
-    if (!game) return;
-    const input = $('playerName');
-    const btn = $('registerBtn');
-    const msg = $('registerMsg');
-    const name = input.value.trim();
-    if (!name) {
-        msg.textContent = '名前を入力してください';
-        msg.className = 'register-msg error';
-        input.focus();
-        return;
-    }
-    btn.disabled = true;
-    btn.textContent = '送信中…';
-    msg.textContent = '';
-    localStorage.setItem('lastPlayerName', name);
-
-    const r = await game.submitRanking(name);
-    if (r.ok) {
-        btn.textContent = '登録しました';
-        msg.textContent = r.is_flagged ? '確認のため、反映されないことがあります' : 'ホームの「世界」タブで見られます';
-        msg.className = 'register-msg';
-        clearRankingCache();
-        rankState.scope = 'world';
-        rankState.mode = game.mode;
-    } else {
-        btn.disabled = false;
-        btn.textContent = 'もう一度送る';
-        const errors = {
-            verify_failed: '記録を確認できませんでした',
-            flush_failed: '通信エラーです。もう一度お試しください',
-            already_saved: 'この記録はもう登録されています',
-            rate_limited: '登録が多すぎます。少し時間をおいてください'
-        };
-        msg.textContent = errors[r.error] || '登録できませんでした';
-        msg.className = 'register-msg error';
-        if (r.error === 'already_saved' || r.error === 'verify_failed') btn.disabled = true;
-    }
-}
-
 // ===========================================
 // ホーム
 // ===========================================
 function refreshHome() {
-    const last = localStorage.getItem('lastMode') || 'normal';
-    $('heroMode').textContent = MODE_LABELS[last] || 'ノーマル';
-    const b = bestValue(last);
-    $('heroBest').textContent = b === null ? 'まだ記録なし' : formatValue(last, b);
-    $('heroPlay').onclick = () => startGame(last);
+    // 一番上のパネル: 前回遊んだモードをワンタップでもう一度
+    const last = localStorage.getItem('lastMode');
+    const hero = document.querySelector('.hero');
+    if (!last) {
+        $('heroMode').textContent = 'はじめての方へ';
+        $('heroBest').textContent = 'ノーマルで遊んでみる';
+        $('heroSub').textContent = 'ゲームオーバーまでスコアを稼ぐモード';
+        $('heroPlayLabel').textContent = '遊んでみる';
+        hero.classList.add('first');
+        $('heroPlay').onclick = () => startGame('normal');
+    } else {
+        const b = bestValue(last);
+        $('heroMode').textContent = `前回のモード：${MODE_LABELS[last] || 'ノーマル'}`;
+        $('heroBest').textContent = b === null ? '記録なし' : formatValue(last, b);
+        $('heroSub').textContent = '自己ベスト';
+        $('heroPlayLabel').textContent = 'つづけて遊ぶ';
+        hero.classList.remove('first');
+        $('heroPlay').onclick = () => startGame(last);
+    }
 
     document.querySelectorAll('[data-best]').forEach(el => {
         const m = el.dataset.best;
@@ -337,20 +368,30 @@ function refreshHome() {
     });
     syncRankingTabs();
     renderRanking();
+    renderProfile();
+    renderDanChart();
 }
+
+const PERIOD_LABELS = { all: '全期間', week: '今週', month: '今月' };
 
 function syncRankingTabs() {
+    const world = rankState.scope === 'world';
     document.querySelectorAll('#scopeSeg button').forEach(b => b.classList.toggle('active', b.dataset.scope === rankState.scope));
     document.querySelectorAll('#rankModeChips .chip').forEach(b => b.classList.toggle('active', b.dataset.mode === rankState.mode));
-    document.querySelectorAll('#periodSeg button').forEach(b => b.classList.toggle('active', b.dataset.period === rankState.period));
-    $('periodSeg').classList.toggle('hidden', rankState.scope !== 'world');
+    document.querySelectorAll('#periodChips .chip').forEach(b => b.classList.toggle('active', b.dataset.period === rankState.period));
+    $('filterRow').classList.toggle('hidden', !world);
+    $('filterPanel').classList.toggle('hidden', !world || !rankState.filterOpen);
+    $('filterBtn').setAttribute('aria-expanded', String(rankState.filterOpen));
+    $('filterBtn').classList.toggle('active', rankState.filterOpen || rankState.period !== 'all');
+    $('filterCurrent').textContent = PERIOD_LABELS[rankState.period];
 }
 
-function rankRow(no, name, value) {
+function rankRow(no, name, value, { color, me } = {}) {
     const li = document.createElement('li');
-    li.className = 'rank-item';
+    li.className = 'rank-item' + (me ? ' me' : '');
     const n = document.createElement('span'); n.className = 'rank-no'; n.textContent = no;
     const nm = document.createElement('span'); nm.className = 'rank-name'; nm.textContent = name;   // textContent でXSS対策
+    if (color) { nm.style.color = color; nm.classList.add('colored'); }
     const v = document.createElement('span'); v.className = 'rank-value num'; v.textContent = value;
     li.append(n, nm, v);
     return li;
@@ -386,18 +427,143 @@ async function renderRanking() {
 
     list.append(emptyRow('読み込み中…'));
     try {
-        const rows = await fetchWorldRanking(mode, period);
+        const [rows, myPid] = await Promise.all([fetchWorldRanking(mode, period), getMyPid().catch(() => null)]);
         if (rankState.scope !== scope || rankState.mode !== mode || rankState.period !== period) return;
         list.replaceChildren();
-        if (!rows.length) { list.append(emptyRow('まだ記録がありません')); return; }
+        if (!rows.length) {
+            list.append(emptyRow(period === 'all' ? 'まだ記録がありません' : `${PERIOD_LABELS[period]}の記録はまだありません`));
+            return;
+        }
         rows.forEach((r, i) => {
             const value = mode === 'normal' ? r.score : mode === 'sprint1m' ? r.lines : r.time_ms;
-            list.append(rankRow(i + 1, flag(r.region) + (r.player_name || '???'), formatValue(mode, value)));
+            list.append(rankRow(i + 1, flag(r.region) + (r.name || '???'), formatValue(mode, value), {
+                color: danInfo(r.dan).color,
+                me: !!myPid && r.pid === myPid
+            }));
         });
     } catch {
         if (rankState.scope !== scope) return;
         list.replaceChildren(emptyRow('取得できませんでした（オフライン？）'));
     }
+}
+
+// ===========================================
+// 名前と段位
+// ===========================================
+function setProfile(p) {
+    if (!p || p.error) return;
+    profile = { name: p.name || DEFAULT_PLAYER_NAME, dan: p.dan ?? null };
+    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch { /* ignore */ }
+    renderProfile();
+}
+
+function renderProfile() {
+    const info = danInfo(profile.dan);
+    for (const id of ['myName', 'resultName']) {
+        $(id).textContent = profile.name;
+        $(id).style.color = info.color;
+    }
+    $('myDan').textContent = info.name;
+    $('myDan').style.color = info.color;
+}
+
+async function loadProfile() {
+    try { setProfile(await fetchMe()); } catch { /* オフライン: 控えを使う */ }
+}
+
+function openNameModal(note) {
+    $('nameInput').value = profile.name === DEFAULT_PLAYER_NAME ? '' : profile.name;
+    $('nameMsg').textContent = note || '';
+    $('nameMsg').className = 'register-msg';
+    $('nameSaveBtn').disabled = false;
+    $('nameModal').classList.remove('hidden');
+    setTimeout(() => $('nameInput').focus(), 50);
+}
+
+async function submitName() {
+    const name = $('nameInput').value.trim();
+    const msg = $('nameMsg');
+    if (!name) { msg.textContent = '名前を入れてください'; msg.className = 'register-msg error'; return; }
+    $('nameSaveBtn').disabled = true;
+    msg.textContent = '保存しています…'; msg.className = 'register-msg';
+    let r;
+    try { r = await saveName(name); } catch { r = { error: 'network' }; }
+    $('nameSaveBtn').disabled = false;
+    if (r.error) {
+        msg.textContent = r.error === 'invalid_name' ? '使えない名前です（1〜16文字）' : '保存できませんでした。通信を確認してください';
+        msg.className = 'register-msg error';
+        return;
+    }
+    setProfile(r);
+    clearRankingCache();
+    $('nameModal').classList.add('hidden');
+    if (!$('homeScreen').classList.contains('hidden')) renderRanking();
+}
+
+// 段位ごとの人数の棒グラフ（自分の段位を強調）
+let danStats = null;
+async function renderDanChart(force = false) {
+    const el = $('danChart');
+    if (!danStats || force || Date.now() - danStats.at > 60000) {
+        try {
+            const r = await fetchDanStats();
+            if (Array.isArray(r.counts)) danStats = { counts: r.counts, at: Date.now() };
+        } catch { /* オフライン */ }
+    }
+    el.replaceChildren();
+    if (!danStats) {
+        el.append(Object.assign(document.createElement('p'), { className: 'dan-chart-empty', textContent: 'オンラインのときに人数が表示されます' }));
+        return;
+    }
+    const counts = danStats.counts;
+    const max = Math.max(1, ...counts);
+    const total = counts.reduce((a, b) => a + b, 0);
+    DAN_LEVELS.forEach((lv, i) => {
+        const col = document.createElement('div');
+        col.className = 'dan-col' + (profile.dan === i ? ' me' : '');
+        col.style.setProperty('--c', lv.color);
+        const count = document.createElement('div');
+        count.className = 'dan-count num';
+        count.textContent = counts[i];
+        const track = document.createElement('div');
+        track.className = 'dan-track';
+        const bar = document.createElement('div');
+        bar.className = 'dan-bar';
+        bar.style.height = `${counts[i] ? Math.max(4, (counts[i] / max) * 100) : 0}%`;
+        track.append(bar);
+        const label = document.createElement('div');
+        label.className = 'dan-label';
+        label.textContent = lv.short;
+        col.append(count, track, label);
+        if (profile.dan === i) {
+            const you = document.createElement('div');
+            you.className = 'dan-you';
+            you.textContent = 'あなた';
+            col.append(you);
+        }
+        el.append(col);
+    });
+    el.setAttribute('aria-label', `段位ごとの人数（合計${total}人）: ` + DAN_LEVELS.map((lv, i) => `${lv.name} ${counts[i]}人`).join('、'));
+}
+
+// ===========================================
+// 段位認定
+// ===========================================
+function startDan() {
+    teardown();
+    leaveRoom();
+    closeAllOverlays();
+    dan = new DanFlow({
+        startMatch: startDanMatch,
+        goHome,
+        restart: startDan,
+        onFinish: (best) => {
+            if (best !== null && best !== undefined) setProfile({ name: profile.name, dan: Math.max(best, profile.dan ?? -1) });
+            danStats = null;
+            clearRankingCache();
+        }
+    });
+    dan.begin();
 }
 
 // ===========================================
@@ -412,6 +578,10 @@ function togglePause(force) {
         return;
     }
     configurePauseMenu(false);
+    if (dan) {
+        $('restartButton').classList.add('hidden');      // 段位認定ではやり直しできない
+        $('pauseHomeButton').textContent = 'やめる（ここまでの段位で記録）';
+    }
     if (battle && battle.isRunning) battle.togglePause(force);
     else if (game && !game.isGameOver) game.togglePause(force);
 }
@@ -552,11 +722,15 @@ function showOnlineResult(title, kind, reason) {
     resetResultButtons();
     const t = $('resultTitle');
     t.textContent = title;
-    t.className = 'sheet-title ' + (kind === 'win' ? 'win' : 'lose');
+    t.className = 'sheet-title' + (kind === 'win' ? ' win' : kind === 'lose' ? ' lose' : '');
     $('resultMode').textContent = `オンライン対戦 ・ 部屋 ${room ? room.code : ''}`;
     $('resultValue').textContent = `${online.playerGame.linesCleared} ライン`;
     $('resultBest').className = 'result-best';
-    $('resultBest').textContent = reason === 'left' ? '相手が退出しました' : '';
+    const reasons = {
+        left: '相手が退出しました',
+        timeout: '相手からのデータが8秒以上届きませんでした（圏外・アプリの切り替えなど）。勝敗はつきません'
+    };
+    $('resultBest').textContent = reasons[reason] || '';
     $('registerArea').classList.add('hidden');
     $('homeButton').textContent = '退出';
     if (!room || !room.opponentId) {
@@ -633,7 +807,10 @@ export function initUI() {
         const b = e.target.closest('button'); if (!b) return;
         rankState.mode = b.dataset.mode; syncRankingTabs(); renderRanking();
     });
-    $('periodSeg').addEventListener('click', (e) => {
+    $('filterBtn').addEventListener('click', () => {
+        rankState.filterOpen = !rankState.filterOpen; syncRankingTabs();
+    });
+    $('periodChips').addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
         rankState.period = b.dataset.period; syncRankingTabs(); renderRanking();
     });
@@ -645,8 +822,15 @@ export function initUI() {
     $('pauseHomeButton').addEventListener('click', goHome);
     $('retryButton').addEventListener('click', restart);
     $('homeButton').addEventListener('click', goHome);
-    $('registerBtn').addEventListener('click', submitRanking);
-    $('playerName').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitRanking(); });
+    // 名前
+    document.querySelectorAll('[data-open-name]').forEach(b => b.addEventListener('click', () => openNameModal()));
+    $('nameSaveBtn').addEventListener('click', submitName);
+    $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitName(); });
+
+    // 段位認定
+    $('danStartBtn').addEventListener('click', startDan);
+    $('danNextBtn').addEventListener('click', () => dan && dan.onNext());
+    $('danQuitBtn').addEventListener('click', () => { if (dan) dan.onQuit(); else { $('danOverlay').classList.add('hidden'); goHome(); } });
 
     // オンライン対戦
     const codeInput = $('roomCode');
@@ -670,6 +854,9 @@ export function initUI() {
     document.querySelector('[data-open="onlineModal"]').addEventListener('click', () => {
         if (!codeInput.value) codeInput.value = localStorage.getItem('lastRoom') || '';
     });
+    // ページを閉じる・アプリを終了するときは、相手にすぐ知らせて部屋から出る
+    window.addEventListener('pagehide', () => { if (room) leaveRoom(); });
+
     $('leaveRoomBtn').addEventListener('click', () => {
         leaveRoom();
         $('onlineWaitOverlay').classList.add('hidden');
@@ -703,7 +890,8 @@ export function initUI() {
     updateLayout();
     syncAiToggle();
     refreshHome();
+    loadProfile();   // 初回はここで匿名IDが作られる
 
     // ローカルで動かしているときだけ、デバッグ用に触れるようにする
-    if (location.hostname === 'localhost') window.__tl = { get game() { return game; }, get battle() { return battle; }, get online() { return online; }, get room() { return room; } };
+    if (location.hostname === 'localhost') window.__tl = { get game() { return game; }, get battle() { return battle; }, get online() { return online; }, get room() { return room; }, get dan() { return dan; }, get profile() { return profile; } };
 }

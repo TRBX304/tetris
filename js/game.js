@@ -1081,11 +1081,10 @@ export class TetrisGame {
         this.effects.clear();
     }
 
-    // ランキング登録（ゲーム終了後）
-    async submitRanking(name) {
+    // ランキング登録（ゲーム終了後に自動で呼ばれる）
+    async submitRanking() {
         if (!this.rs) return { ok: false, error: 'no_session' };
-        const r = await this.rs.verifyAndSave(name);
-        return r;
+        return this.rs.verifyAndSave();
     }
 }
 

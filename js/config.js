@@ -64,3 +64,26 @@ export const MODE_LABELS = {
 };
 
 export const RANKED_MODES = ['normal', 'sprint1m', 'time10', 'time20', 'time40', 'time100'];
+
+// ===========================================
+// 段位認定
+// 段位 = 勝ち抜いた難易度の数（0〜6）。null は未認定
+// 色は AtCoder のレート色の並び（暗い背景でも読めるように少し明るめ）
+// ===========================================
+export const DAN_STAGES = ['easy', 'normal', 'hard', 'expert', 'master', 'inferno'];
+export const DAN_LEVELS = [
+    { name: 'ビギナー', short: 'ビギナー', color: '#c8834a' },   // 茶
+    { name: '初段', short: '初段', color: '#34c759' },           // 緑
+    { name: '二段', short: '二段', color: '#22d3e6' },           // 水色
+    { name: '三段', short: '三段', color: '#5b7cff' },           // 青
+    { name: '名人', short: '名人', color: '#f2d22e' },           // 黄
+    { name: '超人', short: '超人', color: '#ff8a1f' },           // 橙
+    { name: '人間卒業', short: '人間卒業', color: '#ff3b3b' }    // 赤
+];
+export const DAN_UNRATED = { name: '未認定', short: '未認定', color: '#9aa0ad' };   // 灰
+
+export function danInfo(dan) {
+    return (dan === null || dan === undefined || !DAN_LEVELS[dan]) ? DAN_UNRATED : DAN_LEVELS[dan];
+}
+
+export const DEFAULT_PLAYER_NAME = '名無し';

@@ -3,7 +3,7 @@
 // HTML/JS/CSS は「ネットワーク優先 → だめならキャッシュ」
 // 更新がすぐ届き、オフラインでも遊べる
 // ===========================================
-const CACHE_NAME = 'tetris-like-v3';
+const CACHE_NAME = 'tetris-like-v4';
 const PRECACHE = [
     './',
     './index.html',
@@ -26,7 +26,9 @@ const PRECACHE = [
     './js/ranking.js',
     './js/records.js',
     './js/stars.js',
-    './js/online.js'
+    './js/online.js',
+    './js/auth.js',
+    './js/dan.js'
 ];
 
 self.addEventListener('install', (event) => {

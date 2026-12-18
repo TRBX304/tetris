@@ -49,16 +49,16 @@
             </div>
         </header>
 
-        <!-- 前回遊んだモード -->
+        <!-- 前回遊んだモードをワンタップでもう一度 -->
         <section class="hero card">
             <div class="hero-text">
-                <div class="hero-label" id="heroMode">ノーマル</div>
+                <div class="hero-label" id="heroMode">前回のモード：ノーマル</div>
                 <div class="hero-value num" id="heroBest">—</div>
-                <div class="hero-sub">自己ベスト</div>
+                <div class="hero-sub" id="heroSub">自己ベスト</div>
             </div>
             <button class="btn btn-primary btn-lg" id="heroPlay">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5-10-6.5Z" fill="currentColor" stroke="none"/></svg>
-                プレイ
+                <span id="heroPlayLabel">つづけて遊ぶ</span>
             </button>
         </section>
 
@@ -100,11 +100,37 @@
                 <button class="chip" data-mode="time40">40L</button>
                 <button class="chip" data-mode="time100">100L</button>
             </div>
-            <div class="seg seg-sm hidden" id="periodSeg">
-                <button class="active" data-period="30d">過去30日</button>
-                <button data-period="all">累計</button>
+            <!-- 世界ランキングのフィルター（押すと開く） -->
+            <div class="filter-row hidden" id="filterRow">
+                <button class="filter-btn" id="filterBtn" aria-expanded="false" aria-controls="filterPanel">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>フィルター
+                </button>
+                <span class="filter-current" id="filterCurrent">全期間</span>
+                <span class="my-name">あなた：<b id="myName">名無し</b><button class="link-btn" data-open-name>変更</button></span>
+            </div>
+            <div class="filter-panel hidden" id="filterPanel">
+                <div class="filter-label">期間</div>
+                <div class="chips" id="periodChips">
+                    <button class="chip active" data-period="all">全期間</button>
+                    <button class="chip" data-period="week">今週</button>
+                    <button class="chip" data-period="month">今月</button>
+                </div>
             </div>
             <ol class="rank-list" id="rankingList"></ol>
+        </section>
+
+        <!-- 段位 -->
+        <section class="dan card" id="danSection">
+            <h2 class="section-title">段位</h2>
+            <div class="dan-me">
+                <div>
+                    <div class="dan-me-label">あなたの段位</div>
+                    <div class="dan-me-value" id="myDan">未認定</div>
+                </div>
+                <button class="btn btn-primary" id="danStartBtn">段位認定を受ける</button>
+            </div>
+            <div class="dan-chart" id="danChart" role="img" aria-label="段位ごとの人数"></div>
+            <p class="dan-note">Easy から Inferno まで、それぞれ2本先取で勝ち抜いた数で段位が決まります。何回でも挑戦でき、過去最高の段位が残ります。</p>
         </section>
 
         <footer class="credit">@NaK0528</footer>
@@ -200,10 +226,10 @@
             <div class="result-value num" id="resultValue">0</div>
             <div class="result-best" id="resultBest"></div>
 
+            <!-- 世界ランキングへの自動登録の結果 -->
             <div id="registerArea" class="register hidden">
-                <input type="text" id="playerName" class="input" placeholder="名前" maxlength="16" autocomplete="off">
-                <button id="registerBtn" class="btn btn-accent">世界ランキングに登録</button>
                 <div class="register-msg" id="registerMsg"></div>
+                <div class="register-name">名前：<b id="resultName">名無し</b><button class="link-btn" data-open-name>変更</button></div>
             </div>
 
             <div class="sheet-actions">
@@ -238,6 +264,32 @@
                 <button class="diff-btn" data-difficulty="expert"><i style="--c:#ff5a5a"></i>Expert</button>
                 <button class="diff-btn" data-difficulty="master"><i style="--c:#b46cf0"></i>Master</button>
                 <button class="diff-btn" data-difficulty="inferno"><i style="--c:#ff3d6e"></i>Inferno</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="nameModal" class="overlay modal hidden">
+        <div class="sheet">
+            <button class="sheet-close icon-btn" data-close aria-label="閉じる"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+            <div class="sheet-title">名前</div>
+            <p class="sheet-desc">世界ランキングに表示されます（16文字まで）。変えると、今までの記録の名前も全部変わります。</p>
+            <input type="text" id="nameInput" class="input" maxlength="16" autocomplete="off" placeholder="名前">
+            <div class="register-msg" id="nameMsg"></div>
+            <button class="btn btn-primary" id="nameSaveBtn">保存</button>
+        </div>
+    </div>
+
+    <!-- 段位認定の進行（試合の合間・結果） -->
+    <div id="danOverlay" class="overlay hidden">
+        <div class="sheet dan-sheet">
+            <div class="dan-step" id="danStep">段位認定</div>
+            <div class="sheet-title" id="danTitle">段位認定</div>
+            <div class="dan-ladder" id="danLadder"></div>
+            <div class="dan-score num" id="danScore"></div>
+            <p class="sheet-desc" id="danDesc"></p>
+            <div class="sheet-actions" id="danActions">
+                <button class="btn btn-ghost" id="danQuitBtn">やめる</button>
+                <button class="btn btn-primary" id="danNextBtn">試合開始</button>
             </div>
         </div>
     </div>
@@ -304,6 +356,7 @@
                     <li><b>タイムアタック</b>：10/20/40/100ラインを消すまでのタイム</li>
                     <li><b>練習</b>：ミノが落ちてこない。直前の操作を戻せる</li>
                     <li><b>AI対戦</b>：2ライン以上消すとおじゃまラインを送れる。6段階</li>
+                    <li><b>段位認定</b>：EasyからInfernoまで、それぞれ2本先取で勝ち抜く。勝ち抜いた数で段位が決まる（ビギナー・初段・二段・三段・名人・超人・人間卒業）</li>
                     <li><b>オンライン対戦</b>：同じ部屋番号を入れた人と1対1。ミノの順番はそれぞれ別々</li>
                 </ul>
             </div>
@@ -333,6 +386,11 @@
             <div class="info-section">
                 <h3>ルール</h3>
                 <p>ミノは地面に着いてから0.5秒で固定されます。その間に動かしたり回したりすると固定までの時間が延びます（15回まで）。回転はSRS準拠なので、T-spinもねらえます。ホールドは1つのミノにつき1回までです。</p>
+            </div>
+
+            <div class="info-section">
+                <h3>世界ランキング</h3>
+                <p>ゲームが終わると、今週の自己ベストを更新したときに自動で世界ランキングに記録されます。ランキングには1人1行、自己ベストが載ります。名前の色は段位の色です（灰色は未認定）。</p>
             </div>
 
             <div class="info-section">

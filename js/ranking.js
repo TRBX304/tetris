@@ -1,20 +1,40 @@
 // ===========================================
-// 世界ランキング: セッション・操作ログ・取得
+// 世界ランキング・プレイヤー・段位認定の通信
 // ===========================================
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { getAccessToken } from './auth.js';
 
 const FN = `${SUPABASE_URL}/functions/v1`;
-const HEADERS = {
-    'Content-Type': 'application/json',
-    'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-};
 
+// ログインできていればユーザーのトークン、できなければ anon キーで呼ぶ
+async function headers(requireUser = false) {
+    let token = SUPABASE_ANON_KEY;
+    try {
+        token = await getAccessToken();
+    } catch (e) {
+        if (requireUser) throw e;
+    }
+    return { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` };
+}
+
+async function post(fn, body, requireUser = true) {
+    const res = await fetch(`${FN}/${fn}`, {
+        method: 'POST', headers: await headers(requireUser), body: JSON.stringify(body)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok && (!data.error || res.status >= 500)) data.error = `http_${res.status}`;
+    return data;
+}
+
+// ===========================================
 // 1プレイ分のセッション。操作ログをバッファして2秒ごとに送る
+// ===========================================
 export class RankingSession {
     constructor(seed, mode) {
         this.seed = seed;
         this.mode = mode;
         this.token = null;
+        this.ranked = false;    // 匿名ログインでプレイヤーに結びついたか
         this.opLog = [];
         this.seq = 0;
         this.flushing = false;
@@ -25,11 +45,12 @@ export class RankingSession {
         this.timer = setInterval(() => this.flush(), 2000);
         try {
             const res = await fetch(`${FN}/session-start`, {
-                method: 'POST', headers: HEADERS,
+                method: 'POST', headers: await headers(false),
                 body: JSON.stringify({ seed: this.seed, mode: this.mode })
             });
             const data = await res.json();
             this.token = data.session_token || null;
+            this.ranked = !!data.ranked;
         } catch (e) {
             console.warn('session-start failed (offline?)', e);
         }
@@ -44,12 +65,12 @@ export class RankingSession {
     async flush() {
         if (this.flushing || !this.token || this.opLog.length === 0) return;
         this.flushing = true;
-        // 1バッチ500件まで（サーバー側の上限）
-        const batch = this.opLog.splice(0, 500);
+        const batch = this.opLog.splice(0, 500);    // 1バッチ500件まで（サーバー側の上限）
         const seq = this.seq;
         try {
             const res = await fetch(`${FN}/log-ops`, {
-                method: 'POST', headers: HEADERS,
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${SUPABASE_ANON_KEY}` },
                 body: JSON.stringify({ session_token: this.token, ops: batch, seq })
             });
             if (res.ok) this.seq++;
@@ -76,15 +97,12 @@ export class RankingSession {
         return false;
     }
 
-    async verifyAndSave(playerName) {
+    // ゲーム終了後に自動で呼ぶ。名前は送らない（プレイヤーの名前が使われる）
+    async verifyAndSave() {
         const flushed = await this.flushAll();
         if (!flushed) return { ok: false, error: 'flush_failed' };
         try {
-            const res = await fetch(`${FN}/verify-and-save`, {
-                method: 'POST', headers: HEADERS,
-                body: JSON.stringify({ session_token: this.token, player_name: playerName })
-            });
-            return await res.json();
+            return await post('verify-and-save', { session_token: this.token });
         } catch {
             return { ok: false, error: 'network' };
         }
@@ -96,13 +114,16 @@ export class RankingSession {
     }
 }
 
-// 世界ランキング取得（30秒キャッシュ）
+// ===========================================
+// ランキング取得（30秒キャッシュ）
+// period: 'all' | 'week' | 'month'
+// ===========================================
 const cache = {};
 export function clearRankingCache() {
     for (const k of Object.keys(cache)) delete cache[k];
 }
 
-export async function fetchWorldRanking(mode, period) {
+export async function fetchWorldRanking(mode, period = 'all') {
     const key = `${mode}_${period}`;
     const c = cache[key];
     if (c && Date.now() - c.at < 30000) return c.data;
@@ -115,3 +136,17 @@ export async function fetchWorldRanking(mode, period) {
     cache[key] = { data, at: Date.now() };
     return data;
 }
+
+// ===========================================
+// プレイヤー（名前・段位）
+// ===========================================
+export const fetchMe = () => post('player', { action: 'me' });
+export const saveName = (name) => post('player', { action: 'set_name', name });
+export const fetchDanStats = () => post('player', { action: 'stats' }, false);
+
+// ===========================================
+// 段位認定
+// ===========================================
+export const danStart = () => post('dan', { action: 'start' });
+export const danMatchStart = (id) => post('dan', { action: 'match_start', id });
+export const danMatchResult = (id, result) => post('dan', { action: 'match_result', id, result });

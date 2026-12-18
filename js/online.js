@@ -9,6 +9,8 @@
 //   garbage … おじゃまライン n 本
 //   dead    … 自分が負けた
 //   rematch … もう一度やりたい
+//   ping    … 生きてるよ（試合中1.5秒ごと）。8秒なにも届かなければ切断とみなす
+//   bye     … ページを閉じる・退出する（すぐ相手に知らせる）
 // ===========================================
 import {
     SUPABASE_URL, SUPABASE_ANON_KEY, BOARD_WIDTH, BOARD_HEIGHT, BUFFER_HEIGHT, TOTAL_HEIGHT,
@@ -18,6 +20,8 @@ import { TetrisGame, drawBlock } from './game.js';
 import { soundManager, bgmManager } from './audio.js';
 
 const STATE_INTERVAL_MS = 150;
+const PING_INTERVAL_MS = 1500;     // 試合中の生存確認の間隔
+const SILENCE_TIMEOUT_MS = 8000;   // これだけ相手から何も届かなければ切断とみなす
 
 // ---------- 盤面を文字列にして送る（1マス1文字） ----------
 const COLOR_TO_CHAR = {};
@@ -93,6 +97,7 @@ export class OnlineRoom {
         this.oppRematch = false;
         this.helloTimer = null;
         this.closed = false;
+        this.goneIds = new Set();   // 退出を知らせてきた人（Presenceに残っていても無視する）
     }
 
     async join() {
@@ -123,6 +128,7 @@ export class OnlineRoom {
         const state = this.channel.presenceState();
         const list = [];
         for (const [key, metas] of Object.entries(state)) {
+            if (this.goneIds.has(key)) continue;
             const joinedAt = Math.min(...metas.map(m => m.joinedAt || Infinity));
             list.push({ id: key, joinedAt });
         }
@@ -142,21 +148,23 @@ export class OnlineRoom {
         }
         const opp = players.slice(0, 2).find(p => p.id !== this.myId);
         if (!opp) {
-            if (this.opponentId) {
-                // 相手がいなくなった
-                const was = this.phase;
-                this.opponentId = null;
-                this.myRematch = this.oppRematch = false;
-                this.phase = 'waiting';
-                this.h.onOpponentLeft(was);
-                this.h.onStatus('waiting');
-            }
+            if (this.opponentId) this._opponentGone();
             return;
         }
         if (this.opponentId === opp.id) return;
         this.opponentId = opp.id;
         this.isHost = players[0].id === this.myId;
         if (!this.isHost) this._startHello();
+    }
+
+    // 相手がいなくなった（Presenceから消えた / bye が来た）
+    _opponentGone() {
+        const was = this.phase;
+        this.opponentId = null;
+        this.myRematch = this.oppRematch = false;
+        this.phase = 'waiting';
+        this.h.onOpponentLeft(was);
+        this.h.onStatus('waiting');
     }
 
     // ゲストは開始の合図が来るまで「来たよ」を送り続ける
@@ -183,6 +191,10 @@ export class OnlineRoom {
             case 'rematch':
                 this.oppRematch = true;
                 this._maybeRematch();
+                break;
+            case 'bye':
+                this.goneIds.add(msg.from);
+                if (this.opponentId === msg.from) this._opponentGone();
                 break;
             default:
                 if (this.phase === 'playing') this.h.onMessage(msg);
@@ -224,6 +236,8 @@ export class OnlineRoom {
     }
 
     leave() {
+        if (this.closed) return;
+        this.send('bye');           // 閉じる前に一言（届けば相手はすぐ気づける）
         this.closed = true;
         clearInterval(this.helloTimer);
         try {
@@ -306,6 +320,9 @@ export class OnlineBattle {
         this.lastState = '';
         this.lastSentAt = 0;
         this.countdownTimers = [];
+        this.lastHeardAt = 0;
+        this.watchTimer = null;
+        this.deadTimers = [];
     }
 
     start(countdownSec = 3) {
@@ -335,6 +352,17 @@ export class OnlineBattle {
         this.isRunning = true;
         this.lastUpdateTime = performance.now();
         this.loop();
+
+        // 生存確認: 定期的に ping を送り、相手から一定時間何も届かなければ切断とみなす
+        // （rAFはバックグラウンドで止まるので setInterval で動かす）
+        this.lastHeardAt = Date.now();
+        let lastPing = 0;
+        this.watchTimer = setInterval(() => {
+            if (!this.isRunning) return;
+            const now = Date.now();
+            if (now - lastPing >= PING_INTERVAL_MS) { this.room.send('ping'); lastPing = now; }
+            if (now - this.lastHeardAt > SILENCE_TIMEOUT_MS) this.finish('disconnect', 'timeout');
+        }, 500);
 
         // カウントダウン
         for (let i = countdownSec; i >= 1; i--) {
@@ -379,6 +407,7 @@ export class OnlineBattle {
 
     onMessage(msg) {
         if (!this.isRunning) return;
+        this.lastHeardAt = Date.now();
         switch (msg.type) {
             case 'state':
                 this.remote.apply(msg);
@@ -394,7 +423,9 @@ export class OnlineBattle {
 
     handleLocalDeath() {
         if (!this.isRunning) return;
+        // Broadcastは届いた確認をしないので、念のため3回送る（受け取る側は1回目だけ使う）
         this.room.send('dead');
+        this.deadTimers = [500, 1200].map(ms => setTimeout(() => this.room.send('dead'), ms));
         this.finish('lose');
     }
 
@@ -410,10 +441,14 @@ export class OnlineBattle {
         this.countdownTimers.forEach(clearTimeout);
         this.playerGame.draw();
         this.remote.draw();
+        clearInterval(this.watchTimer);
         this.room.markEnded();
         bgmManager.stop();
-        if (kind === 'win') soundManager.playWin(); else soundManager.playGameOver();
-        this.ui.onEnd?.(kind === 'win' ? 'YOU WIN!' : 'YOU LOSE', kind, reason);
+        if (kind === 'win') soundManager.playWin();
+        else if (kind === 'lose') soundManager.playGameOver();
+        else soundManager.playLineClear(1);
+        const titles = { win: 'YOU WIN!', lose: 'YOU LOSE', disconnect: '接続が切れました' };
+        this.ui.onEnd?.(titles[kind], kind, reason);
     }
 
     togglePause() { /* オンラインでは止めない */ }
@@ -423,6 +458,8 @@ export class OnlineBattle {
         this.isLive = false;
         cancelAnimationFrame(this.animationFrameId);
         this.countdownTimers.forEach(clearTimeout);
+        this.deadTimers.forEach(clearTimeout);
+        clearInterval(this.watchTimer);
         this.playerGame?.cleanup();
         this.playerGame = null;
     }

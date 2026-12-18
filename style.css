@@ -519,3 +519,105 @@ kbd {
 @media (min-width: 769px) {
     .ai-gauge-panel { display: none !important; }
 }
+
+/* ===========================================
+   世界ランキング: フィルター・名前・自分の行
+   =========================================== */
+.filter-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.filter-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 10px; font-size: 13px; color: var(--text-2);
+    background: var(--glass); border: 1px solid rgba(79, 209, 255, 0.25);
+}
+.filter-btn svg { width: 16px; height: 16px; }
+.filter-btn.active { color: #dff7ff; border-color: var(--neon-line); box-shadow: 0 0 8px rgba(79, 209, 255, 0.2); }
+.filter-current { font-size: 13px; color: #8fe3ff; }
+.my-name { margin-left: auto; font-size: 12px; color: var(--text-3); display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.my-name b { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-btn { font-size: 12px; color: #8fe3ff; text-decoration: underline; text-underline-offset: 2px; padding: 2px 4px; }
+.filter-panel {
+    padding: 10px 12px; border-radius: 12px;
+    background: rgba(10, 14, 28, 0.45); border: 1px solid rgba(79, 209, 255, 0.18);
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    animation: fadeIn 0.15s ease-out;
+}
+.filter-label { font-size: 12px; color: var(--text-3); font-weight: 700; }
+.rank-name.colored { font-weight: 700; }
+.rank-item.me { background: rgba(79, 209, 255, 0.08); border-radius: 8px; box-shadow: inset 3px 0 0 rgba(79, 209, 255, 0.7); }
+.rank-item.me .rank-value::after { content: ' あなた'; font-size: 11px; color: #8fe3ff; font-weight: 500; }
+
+.register-name { font-size: 13px; color: var(--text-2); display: flex; align-items: center; justify-content: center; gap: 4px; }
+
+/* はじめての人向けのパネル */
+.hero.first .hero-value { font-size: 22px; }
+
+/* ===========================================
+   段位
+   =========================================== */
+.dan { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.dan .section-title { margin: 0; }
+.dan-me { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dan-me-label { font-size: 12px; color: var(--text-3); }
+.dan-me-value { font-size: 26px; font-weight: 800; letter-spacing: 0.02em; }
+.dan-note { font-size: 12px; line-height: 1.6; color: var(--text-3); }
+
+/* 棒グラフ: 横に段位、縦に人数 */
+.dan-chart {
+    display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px;
+    align-items: end; padding: 8px 4px 0;
+}
+.dan-chart-empty { grid-column: 1 / -1; text-align: center; font-size: 13px; color: var(--text-3); padding: 20px 0; }
+.dan-col { display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; }
+.dan-count { font-size: 12px; color: var(--text-2); }
+.dan-track { width: 100%; height: 110px; display: flex; align-items: flex-end; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.dan-bar {
+    width: 100%; background: var(--c); opacity: 0.55; border-radius: 4px 4px 0 0;
+    transition: height 0.6s cubic-bezier(.2, .9, .3, 1);
+}
+.dan-label { font-size: 10px; color: var(--c); font-weight: 700; text-align: center; line-height: 1.2; white-space: nowrap; }
+.dan-col.me .dan-bar { opacity: 1; box-shadow: 0 0 12px var(--c); }
+.dan-col.me .dan-count { color: var(--c); font-weight: 800; }
+.dan-you {
+    position: absolute; top: -18px; font-size: 10px; font-weight: 800; color: #0b0e17;
+    background: var(--c); padding: 1px 6px; border-radius: 6px; white-space: nowrap;
+}
+
+/* ===========================================
+   段位認定の進行画面
+   =========================================== */
+.dan-sheet { max-width: 420px; }
+.dan-step { font-size: 13px; color: #8fe3ff; margin-bottom: -6px; }
+.dan-ladder { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.dan-rung {
+    padding: 6px 0; border-radius: 6px; font-size: 10px; font-weight: 700;
+    color: var(--text-3); background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.dan-rung.cleared { color: #0b0e17; background: var(--rung); border-color: var(--rung); }
+.dan-rung.current { color: #dff7ff; border-color: var(--neon-line); box-shadow: 0 0 8px rgba(79, 209, 255, 0.3); animation: pulse 1.4s ease-in-out infinite; }
+.dan-rung.lost { color: var(--danger); border-color: rgba(255, 90, 90, 0.6); }
+.dan-score { font-size: 38px; font-weight: 800; letter-spacing: 0.05em; min-height: 0; }
+.dan-score:empty { display: none; }
+#danTitle { font-size: 26px; }
+#danActions.busy::before {
+    content: ''; grid-column: 1 / -1; justify-self: center;
+    width: 30px; height: 30px; border-radius: 50%;
+    border: 3px solid rgba(79, 209, 255, 0.2); border-top-color: rgba(79, 209, 255, 0.9);
+    animation: spin 0.9s linear infinite;
+}
+#danActions.busy .btn { display: none; }
+#danActions:has(> .btn.hidden) { grid-template-columns: 1fr; }
+
+@media (max-width: 768px) {
+    .dan-label { font-size: 9px; }
+    .dan-track { height: 90px; }
+    .my-name { margin-left: 0; width: 100%; }
+}
+
+/* 一番上のパネル: 文字を折り返さない */
+.hero-text { min-width: 0; }
+.hero-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero .btn { white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 768px) {
+    .hero .btn-lg { padding: 0 16px; font-size: 15px; height: 50px; }
+    .hero .btn-lg svg { width: 16px; height: 16px; }
+}
