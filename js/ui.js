@@ -26,7 +26,7 @@ let room = null;            // オンライン対戦の部屋
 let online = null;          // オンライン対戦の試合
 let dan = null;             // 段位認定の進行（DanFlow）
 
-const rankState = { scope: 'mine', mode: 'normal', period: 'all', filterOpen: false };
+const rankState = { scope: 'world', mode: 'normal', period: 'all', filterOpen: false };
 
 // 自分の名前と段位（サーバーから取ったものを localStorage にも控えておく）
 const PROFILE_KEY = 'tetrisProfile';
@@ -300,18 +300,26 @@ async function autoSubmit(g, value) {
     $('registerArea').classList.remove('hidden');
 
     const r = await g.submitRanking();
-    if (g !== game) return;
+    // 送信中にホームへ戻っても、記録できたことは覚えておく（画面の更新だけ省く）
+    const stillHere = g === game;
     if (r.ok) {
         saveWeekBest(g.mode, value);
         clearRankingCache();
         rankState.scope = 'world';
         rankState.mode = g.mode;
-        msg.textContent = r.is_flagged ? '記録しました（確認のため、反映されないことがあります）' : '世界ランキングに記録しました';
-        // 初めての記録で名前を決めていなければ、ここで聞く
-        if (profile.name === DEFAULT_PLAYER_NAME && !localStorage.getItem('tetrisNameAsked')) {
+        if (!stillHere) {
+            if (!$('homeScreen').classList.contains('hidden')) refreshHome();
+        } else {
+            msg.textContent = r.is_flagged ? '記録しました（確認のため、反映されないことがあります）' : '世界ランキングに記録しました';
+        }
+        // 初めての記録で名前を決めていなければ、ここで聞く（ホームに戻っていても聞く）
+        if (profile.name === DEFAULT_PLAYER_NAME && !localStorage.getItem('tetrisNameAsked')
+            && (stillHere || !$('homeScreen').classList.contains('hidden'))) {
             localStorage.setItem('tetrisNameAsked', '1');
             openNameModal('はじめての記録です！ランキングに出る名前を決めましょう（あとからでも変えられます）');
         }
+    } else if (!stillHere) {
+        return;
     } else {
         const errors = {
             verify_failed: '記録を確認できなかったため、ランキングには載りません',
@@ -443,7 +451,7 @@ async function renderRanking() {
         });
     } catch {
         if (rankState.scope !== scope) return;
-        list.replaceChildren(emptyRow('取得できませんでした（オフライン？）'));
+        list.replaceChildren(emptyRow('取得できませんでした（オフライン？）「自分」タブなら自分の記録を見られます'));
     }
 }
 

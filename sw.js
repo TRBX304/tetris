@@ -3,7 +3,7 @@
 // HTML/JS/CSS は「ネットワーク優先 → だめならキャッシュ」
 // 更新がすぐ届き、オフラインでも遊べる
 // ===========================================
-const CACHE_NAME = 'tetlike-v5';
+const CACHE_NAME = 'tetlike-v6';
 const PRECACHE = [
     './',
     './index.html',
