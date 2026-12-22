@@ -317,19 +317,32 @@ serve(async (req) => {
         }
 
         // ── 操作ログ取得 ──
-        const { data: logRows } = await supabase
-            .from('operation_logs').select('ops, seq')
-            .eq('session_token', session_token)
-            .order('seq', { ascending: true });
+        // Supabase の API は1回で最大1000行しか返さないので、長いゲームは分けて全部読む
+        // （以前は1000行で切れて、最後の SCORE が読めずに0点になっていた）
+        const PAGE = 1000;
+        const logRows: any[] = [];
+        for (let from = 0; ; from += PAGE) {
+            const { data: page, error: lErr } = await supabase
+                .from('operation_logs').select('ops, seq')
+                .eq('session_token', session_token)
+                .order('seq', { ascending: true })
+                .range(from, from + PAGE - 1);
+            if (lErr) {
+                console.error(`[ERROR] load_logs | ${lErr.message}`);
+                return Response.json({ ok: false, error: 'server_error' }, { status: 500, headers: CORS });
+            }
+            logRows.push(...(page ?? []));
+            if (!page || page.length < PAGE) break;
+        }
 
         // seq 連続性
-        if (!validateSeqContinuity(logRows ?? [])) {
+        if (!validateSeqContinuity(logRows)) {
             console.warn(`[REJECT] seq_gap | session=${session_token} | mode=${session.mode}`);
             await markVerified(supabase, session_token);
             return fail(CORS, 'verify_failed');
         }
 
-        const allOps: any[] = (logRows ?? []).flatMap((r: any) => r.ops);
+        const allOps: any[] = logRows.flatMap((r: any) => r.ops);
 
         // ── 最低操作数 ──
         if (allOps.length < 3) {

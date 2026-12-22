@@ -9,9 +9,10 @@ import { TetrisGame } from './game.js';
 import { BattleManager, DIFFICULTY_LABELS } from './battle.js';
 import { soundManager, bgmManager } from './audio.js';
 import { settings, setSetting, isTouchDevice } from './settings.js';
-import { getRecords, formatTime, formatValue, bestValue, beatsWeekBest, saveWeekBest } from './records.js';
+import { getRecords, formatTime, formatValue, bestValue, beatsWeekBest, saveWeekBest, clearWeekBest, hasWeekBest } from './records.js';
 import { fetchWorldRanking, clearRankingCache, fetchMe, saveName, fetchDanStats } from './ranking.js';
-import { getMyPid } from './auth.js';
+import { getMyPid, getUserId } from './auth.js';
+import { initAccount, openAccount, notifyIfLost } from './account.js';
 import { DanFlow } from './dan.js';
 import { setupInput } from './input.js';
 import { OnlineRoom, OnlineBattle } from './online.js';
@@ -28,7 +29,7 @@ let dan = null;             // 段位認定の進行（DanFlow）
 
 const rankState = { scope: 'world', mode: 'normal', period: 'all', filterOpen: false };
 
-// 自分の名前と段位（サーバーから取ったものを localStorage にも控えておく）
+// 自分の名前・段位・パスワード登録済みか（サーバーから取ったものを localStorage にも控えておく）
 const PROFILE_KEY = 'tetrisProfile';
 let profile = (() => {
     try { return JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null') || { name: DEFAULT_PLAYER_NAME, dan: null }; }
@@ -130,6 +131,7 @@ function goHome() {
     $('homeScreen').classList.remove('hidden');
     closeAllOverlays();
     refreshHome();
+    notifyIfLost();
     window.scrollTo(0, 0);
 }
 
@@ -291,6 +293,8 @@ function showResult(kind, g) {
     }
 }
 
+let submitting = null;      // 送信中の記録（Promise）
+
 async function autoSubmit(g, value) {
     const msg = $('registerMsg');
     $('resultName').textContent = profile.name;
@@ -299,11 +303,17 @@ async function autoSubmit(g, value) {
     msg.className = 'register-msg';
     $('registerArea').classList.remove('hidden');
 
-    const r = await g.submitRanking();
+    const uid = getUserId();
+    const sending = g.submitRanking();
+    submitting = sending;           // 送信中にログインし直しても、送り終わるまで待てるように
+    const r = await sending;
+    if (submitting === sending) submitting = null;
+    const sameAccount = getUserId() === uid;     // 送っている間に別のアカウントへ切り替わっていないか
     // 送信中にホームへ戻っても、記録できたことは覚えておく（画面の更新だけ省く）
     const stillHere = g === game;
+    if (!sameAccount && !stillHere) return;
     if (r.ok) {
-        saveWeekBest(g.mode, value);
+        if (sameAccount) saveWeekBest(g.mode, value);
         clearRankingCache();
         rankState.scope = 'world';
         rankState.mode = g.mode;
@@ -460,7 +470,7 @@ async function renderRanking() {
 // ===========================================
 function setProfile(p) {
     if (!p || p.error) return;
-    profile = { name: p.name || DEFAULT_PLAYER_NAME, dan: p.dan ?? null };
+    profile = { name: p.name || DEFAULT_PLAYER_NAME, dan: p.dan ?? null, registered: p.registered ?? !!profile.registered };
     try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch { /* ignore */ }
     renderProfile();
 }
@@ -473,6 +483,21 @@ function renderProfile() {
     }
     $('myDan').textContent = info.name;
     $('myDan').style.color = info.color;
+    // 右上: 登録していれば自分の名前（段位の色）、していなければ「ログイン」
+    $('accountLabel').textContent = profile.registered ? profile.name : 'ログイン';
+    $('accountLabel').style.color = profile.registered ? info.color : '';
+    $('accountBtn').classList.toggle('signed-in', !!profile.registered);
+    $('accountBtn').setAttribute('aria-label', profile.registered ? `アカウント：${profile.name}（${info.name}）` : 'ログイン・新規登録');
+}
+
+// ログイン・ログアウトでアカウントが切り替わった
+function switchAccount(p) {
+    clearWeekBest();
+    localStorage.removeItem('tetrisNameAsked');
+    clearRankingCache();
+    danStats = null;
+    setProfile({ dan: null, registered: false, ...p });
+    refreshHome();
 }
 
 async function loadProfile() {
@@ -481,7 +506,7 @@ async function loadProfile() {
 
 function openNameModal(note) {
     $('nameInput').value = profile.name === DEFAULT_PLAYER_NAME ? '' : profile.name;
-    $('nameMsg').textContent = note || '';
+    $('nameMsg').textContent = note || (profile.registered ? 'ログインに使う名前も、新しい名前に変わります' : '');
     $('nameMsg').className = 'register-msg';
     $('nameSaveBtn').disabled = false;
     $('nameModal').classList.remove('hidden');
@@ -498,7 +523,10 @@ async function submitName() {
     try { r = await saveName(name); } catch { r = { error: 'network' }; }
     $('nameSaveBtn').disabled = false;
     if (r.error) {
-        msg.textContent = r.error === 'invalid_name' ? '使えない名前です（1〜16文字）' : '保存できませんでした。通信を確認してください';
+        msg.textContent = {
+            invalid_name: '使えない名前です（1〜16文字）',
+            name_taken: 'その名前はほかの人が使っています。別の名前にしてください'
+        }[r.error] || '保存できませんでした。通信を確認してください';
         msg.className = 'register-msg error';
         return;
     }
@@ -566,7 +594,7 @@ function startDan() {
         goHome,
         restart: startDan,
         onFinish: (best) => {
-            if (best !== null && best !== undefined) setProfile({ name: profile.name, dan: Math.max(best, profile.dan ?? -1) });
+            if (best !== null && best !== undefined) setProfile({ ...profile, dan: Math.max(best, profile.dan ?? -1) });
             danStats = null;
             clearRankingCache();
         }
@@ -627,6 +655,7 @@ function syncAiToggle() {
 // ===========================================
 function setOpponentLabel(text) {
     $('opponentLabel').textContent = text;
+    $('opponentLabel').style.color = '';
     $('gaugeLabel').textContent = text;
 }
 
@@ -668,13 +697,31 @@ async function joinRoom(code) {
                 $('retryButton').textContent = '相手を待っています…';
             }
         }
-    });
+    }, { name: profile.name, dan: profile.dan });
     await room.join();
 }
 
 function leaveRoom() {
     if (online) { online.cleanup(); online = null; }
     if (room) { room.leave(); room = null; }
+}
+
+// 開始画面（二人の名前と段位を見せて、カウントダウンが終わったら消える）
+let vsShownFor = null;      // もう名前を見せた相手（再戦ではカウントダウンだけにする）
+
+function showVersus() {
+    const put = (prefix, p) => {
+        const info = danInfo(p.dan);
+        $(prefix + 'Name').textContent = p.name;
+        $(prefix + 'Name').style.color = info.color;
+        $(prefix + 'Dan').textContent = info.name;
+        $(prefix + 'Dan').style.color = info.color;
+    };
+    put('vsMe', profile);
+    put('vsOpp', room.opponent || { name: '相手', dan: null });
+    $('vsCount').textContent = '';
+    $('vsOverlay').classList.toggle('calm', settings.reducedMotion);
+    $('vsOverlay').classList.remove('hidden');
 }
 
 function startOnlineMatch() {
@@ -690,6 +737,10 @@ function startOnlineMatch() {
     $('aiGamePanel').classList.remove('hidden');
     $('aiGaugePanel').classList.remove('hidden');
     setOpponentLabel('相手');
+    if (room.opponent) {
+        $('opponentLabel').textContent = room.opponent.name;
+        $('opponentLabel').style.color = danInfo(room.opponent.dan).color;
+    }
     $('undoButton').classList.add('hidden');
     $('scoreStat').classList.remove('hidden');
     $('levelStat').classList.add('hidden');
@@ -711,17 +762,25 @@ function startOnlineMatch() {
             $('aiGaugeLines').textContent = rv.lines;
         },
         onCountdown(n) {
-            const el = $('countdown');
+            if (n === 0) $('vsOverlay').classList.add('hidden');
+            const versus = !$('vsOverlay').classList.contains('hidden');
+            const el = $(versus ? 'vsCount' : 'countdown');
             el.textContent = n > 0 ? n : 'GO!';
-            el.className = 'countdown show';
+            const base = versus ? 'vs-count num' : 'countdown';
+            el.className = base;
             void el.offsetWidth;
             el.classList.add('anim');
-            if (n === 0) setTimeout(() => { el.className = 'countdown'; }, 700);
+            if (n === 0) setTimeout(() => { el.className = base; }, 700);
         },
         onEnd(title, kind, reason) {
+            $('vsOverlay').classList.add('hidden');
             setTimeout(() => showOnlineResult(title, kind, reason), 600);
         }
     });
+    if (vsShownFor !== room.opponentId) {
+        vsShownFor = room.opponentId;
+        showVersus();
+    }
     online.start(3);
 }
 
@@ -834,6 +893,26 @@ export function initUI() {
     document.querySelectorAll('[data-open-name]').forEach(b => b.addEventListener('click', () => openNameModal()));
     $('nameSaveBtn').addEventListener('click', submitName);
     $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitName(); });
+
+    // アカウント
+    initAccount({
+        getProfile: () => profile,
+        // この端末の匿名アカウントに、引き継がれなくなるものがあるか
+        hasGuestData: () => !profile.registered && (profile.name !== DEFAULT_PLAYER_NAME || profile.dan !== null || hasWeekBest()),
+        waitForSubmit: () => Promise.race([Promise.resolve(submitting).catch(() => {}), new Promise(r => setTimeout(r, 10000))]),
+        onRegistered: (p) => { setProfile(p); clearRankingCache(); refreshHome(); },
+        onSwitched: switchAccount,
+        reload: loadProfile,
+        // ログインが切れた: 匿名の表示に戻す。ゲーム中なら、ホームに戻ったときに知らせる
+        onLost: () => {
+            clearWeekBest();
+            clearRankingCache();
+            setProfile({ name: DEFAULT_PLAYER_NAME, dan: null, registered: false });
+            if (!$('homeScreen').classList.contains('hidden')) notifyIfLost();
+        },
+        openName: () => openNameModal()
+    });
+    $('accountBtn').addEventListener('click', () => openAccount());
 
     // 段位認定
     $('danStartBtn').addEventListener('click', startDan);

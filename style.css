@@ -277,8 +277,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 
 .board-wrap {
     position: relative; border-radius: 10px; padding: 4px;
-    background: rgba(255,255,255,0.04); border: 1px solid var(--line);
-    box-shadow: var(--shadow);
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(110, 215, 255, 0.42);
+    box-shadow: var(--shadow), 0 0 10px rgba(79, 209, 255, 0.10), inset 0 0 0 1px rgba(79, 209, 255, 0.06);
     touch-action: none;
 }
 #gameCanvas { display: block; border-radius: 6px; will-change: transform; }
@@ -625,3 +625,82 @@ kbd {
     .hero .btn-lg { padding: 0 16px; font-size: 15px; height: 50px; }
     .hero .btn-lg svg { width: 16px; height: 16px; }
 }
+
+/* ===========================================
+   アカウント（右上のボタン・登録とログイン）
+   =========================================== */
+.home-header { gap: 10px; }
+.logo { flex-shrink: 0; }
+.header-actions { min-width: 0; align-items: center; }
+.header-actions .icon-btn { flex-shrink: 0; }
+.account-btn {
+    min-width: 0; height: 40px; padding: 0 12px; border-radius: var(--radius);
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 700; color: #bfe9ff;
+    background: var(--glass); border: 1px solid rgba(79, 209, 255, 0.3);
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+.account-btn:hover { border-color: var(--neon-line); box-shadow: var(--neon-glow); }
+.account-btn svg { width: 16px; height: 16px; }
+.account-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-btn.signed-in span { font-size: 14px; }
+@media (max-width: 420px) {
+    .home-header { gap: 8px; }
+    .header-actions { gap: 6px; }
+    .account-btn { padding: 0 10px; }
+    .account-btn.signed-in svg { display: none; }
+}
+@media (max-width: 359px) {
+    .logo { font-size: 18px; gap: 7px; }
+    .account-btn svg { display: none; }
+}
+
+.account-sheet { max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
+.account-form { display: flex; flex-direction: column; gap: 10px; }
+.account-form .sheet-desc b { color: var(--text); }
+.account-form .sheet-actions, .account-form > .btn { margin-top: 6px; }
+.seg-wide { display: grid; grid-template-columns: 1fr 1fr; }
+.seg-wide button { padding: 9px 0; font-size: 14px; }
+.field { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--text-2); margin-bottom: -4px; }
+.field small { font-size: 12px; color: var(--text-3); }
+.account-form .input { text-align: left; }
+.pw-wrap { position: relative; }
+.pw-wrap .input { padding-right: 62px; }
+.pw-toggle { position: absolute; right: 4px; top: 4px; height: 38px; padding: 0 12px; font-size: 12px; font-weight: 700; color: #8fe3ff; border-radius: 9px; }
+.account-hint { font-size: 12px; color: var(--text-2); text-align: left; line-height: 1.6; }
+.account-id { padding: 6px 0 4px; }
+.account-name { font-size: 26px; font-weight: 800; overflow-wrap: anywhere; }
+.account-dan { font-size: 14px; font-weight: 700; }
+#accountMsg:empty { display: none; }
+#accountMsg { font-size: 13px; line-height: 1.6; }
+
+/* ===========================================
+   オンライン対戦の開始画面
+   =========================================== */
+.overlay.vs { background: rgba(8, 10, 18, 0.9); }
+.vs-inner { width: 100%; max-width: 860px; display: grid; justify-items: center; text-align: center; gap: 20px; }
+.vs-player { min-width: 0; max-width: 100%; }
+.vs-tag { font-size: 13px; font-weight: 700; color: var(--text-2); }
+.vs-name { font-size: clamp(30px, 9vw, 48px); font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+.vs-dan { font-size: 18px; font-weight: 700; }
+.vs-mark { font-family: 'Inter', var(--font); font-size: 30px; font-weight: 800; color: #eaffff; text-shadow: 0 0 14px rgba(79, 209, 255, 0.55); }
+.vs-count {
+    height: 84px; line-height: 84px; font-size: 68px; font-weight: 800; color: #eaffff;
+    text-shadow: 0 0 18px rgba(79, 209, 255, 0.6);
+}
+.vs-count.anim { animation: vsCount 0.9s ease-out; }
+@keyframes vsCount { 0% { opacity: 0; transform: scale(1.5); } 20% { opacity: 1; transform: none; } }
+.vs-player.me { animation: vsFromLeft 0.35s cubic-bezier(.2,.8,.3,1); }
+.vs-player.opp { animation: vsFromRight 0.35s cubic-bezier(.2,.8,.3,1); }
+@keyframes vsFromLeft { from { transform: translateX(-60px); opacity: 0; } }
+@keyframes vsFromRight { from { transform: translateX(60px); opacity: 0; } }
+.vs.calm .vs-player, .vs.calm .vs-count { animation: none; }
+@media (prefers-reduced-motion: reduce) { .vs .vs-player, .vs .vs-count { animation: none; } }
+/* 横長の画面では左右に並べる */
+@media (min-aspect-ratio: 1/1) {
+    .vs-inner { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 28px; }
+    .vs-name { font-size: clamp(26px, 4.6vw, 48px); }
+    .vs-count { grid-column: 1 / -1; }
+}
+
+@media (max-width: 768px) { .account-btn { height: 36px; } }

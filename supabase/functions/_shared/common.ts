@@ -30,15 +30,15 @@ export async function getUserId(req: Request, supabase: SupabaseClient): Promise
 }
 
 // players の行がなければ作る（初回だけ）
-export type Player = { id: string; name: string; dan: number | null };
+export type Player = { id: string; name: string; dan: number | null; registered: boolean };
 
 export async function ensurePlayer(supabase: SupabaseClient, userId: string): Promise<Player> {
-    const { data } = await supabase.from('players').select('id, name, dan').eq('id', userId).maybeSingle();
+    const { data } = await supabase.from('players').select('id, name, dan, registered').eq('id', userId).maybeSingle();
     if (data) return data as Player;
     const { error } = await supabase
         .from('players').upsert({ id: userId }, { onConflict: 'id', ignoreDuplicates: true });
     if (error) throw error;
-    const { data: again, error: e2 } = await supabase.from('players').select('id, name, dan').eq('id', userId).single();
+    const { data: again, error: e2 } = await supabase.from('players').select('id, name, dan, registered').eq('id', userId).single();
     if (e2 || !again) throw e2 ?? new Error('player_not_found');
     return again as Player;
 }
@@ -46,4 +46,21 @@ export async function ensurePlayer(supabase: SupabaseClient, userId: string): Pr
 export async function sha256(text: string): Promise<string> {
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
     return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// ---------- 名前 ----------
+// 制御文字・見えない文字・向きを変える文字を消す
+const BAD_CHARS = /[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u2069\uFEFF]/g;
+
+export function cleanName(raw: unknown): string | null {
+    if (typeof raw !== 'string') return null;
+    const name = raw.replace(BAD_CHARS, '').trim();
+    const chars = [...name];
+    if (chars.length < 1 || chars.length > 16) return null;
+    return name;
+}
+
+export async function ipHash(req: Request): Promise<string> {
+    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+    return await sha256(ip);
 }

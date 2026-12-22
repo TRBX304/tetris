@@ -14,7 +14,7 @@ import { TetrisAI } from './ai.js';
 import { RankingSession } from './ranking.js';
 import { saveRecord } from './records.js';
 import { settings } from './settings.js';
-import { PIECE_COLORS } from './config.js';
+import { PIECE_COLORS, renBonus } from './config.js';
 
 const noop = () => {};
 
@@ -788,7 +788,7 @@ export class TetrisGame {
 
         let renText = '';
         if (this.comboCount >= 2) {
-            garbageToSend += this.comboCount - 1;
+            garbageToSend += renBonus(this.comboCount);
             renText = `${this.comboCount} REN`;
             soundManager.playCombo(this.comboCount);
         }
@@ -905,7 +905,7 @@ export class TetrisGame {
         ctx.fillRect(0, 0, W, H);
 
         // グリッド線
-        ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.075)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         for (let x = 1; x < BOARD_WIDTH; x++) { ctx.moveTo(x * bs + 0.5, 0); ctx.lineTo(x * bs + 0.5, H); }

@@ -87,3 +87,12 @@ export function danInfo(dan) {
 }
 
 export const DEFAULT_PLAYER_NAME = '名無し';
+
+// ===== RENの追加火力（ぷよぷよテトリス2の上がり方に準拠） =====
+// 表示は TETLIKE 流で「2回目の連続消し＝2REN」。公式の「1REN」がこちらの「2REN」にあたる。
+//                  REN:  0  1  2  3  4  5  6  7  8  9 10 11 12〜
+const REN_BONUS_TABLE = [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 5];
+export function renBonus(ren) {
+    if (ren < 0) return 0;
+    return REN_BONUS_TABLE[Math.min(ren, REN_BONUS_TABLE.length - 1)];
+}

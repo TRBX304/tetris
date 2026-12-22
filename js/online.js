@@ -3,8 +3,8 @@
 // テーブルは使わない。同じ部屋番号のチャンネルに入った2人でメッセージを送り合う
 //
 // メッセージ（payload.type）
-//   hello   … 相手を見つけた（ゲスト→ホスト。開始の合図をもらうまで1秒ごと）
-//   start   … 試合開始（ホスト→ゲスト）
+//   hello   … 相手を見つけた（ゲスト→ホスト。開始の合図をもらうまで1秒ごと）。名前と段位も送る
+//   start   … 試合開始（ホスト→ゲスト）。名前と段位も送る
 //   state   … 自分の盤面と操作中のミノ（150msに1回まで）
 //   garbage … おじゃまライン n 本
 //   dead    … 自分が負けた
@@ -57,6 +57,16 @@ function randomId() {
     return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
+// 相手から届いた名前と段位を、表示してよい形にする（相手の自己申告。古い版の相手からは届かない）
+const BAD_CHARS = /[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u2069\uFEFF]/g;
+function readPlayer(msg) {
+    const raw = typeof msg.name === 'string' ? msg.name.replace(BAD_CHARS, '').trim() : '';
+    return {
+        name: [...raw].slice(0, 16).join('') || '相手',
+        dan: Number.isInteger(msg.dan) && msg.dan >= 0 && msg.dan <= 6 ? msg.dan : null
+    };
+}
+
 // ---------- Supabase のチャンネルを作る ----------
 let supabaseClient = null;
 async function createChannel(name, myId) {
@@ -83,10 +93,13 @@ export class OnlineRoom {
      *           onStart()         試合開始
      *           onMessage(msg)    試合中のメッセージ
      *           onOpponentLeft()
+     * me: { name, dan }  相手の開始画面に出してもらう自分の名前と段位
      */
-    constructor(code, handlers) {
+    constructor(code, handlers, me) {
         this.code = code;
         this.h = handlers;
+        this.me = { name: me?.name, dan: me?.dan ?? null };
+        this.opponent = null;     // { name, dan }
         this.myId = randomId();
         this.joinedAt = Date.now();
         this.channel = null;
@@ -161,6 +174,7 @@ export class OnlineRoom {
     _opponentGone() {
         const was = this.phase;
         this.opponentId = null;
+        this.opponent = null;
         this.myRematch = this.oppRematch = false;
         this.phase = 'waiting';
         this.h.onOpponentLeft(was);
@@ -172,7 +186,7 @@ export class OnlineRoom {
         clearInterval(this.helloTimer);
         const send = () => {
             if (this.phase !== 'waiting' || !this.opponentId) { clearInterval(this.helloTimer); return; }
-            this.send('hello');
+            this.send('hello', this.me);
         };
         send();
         this.helloTimer = setInterval(send, 1000);
@@ -183,10 +197,16 @@ export class OnlineRoom {
         if (this.opponentId && msg.from !== this.opponentId) return;   // 部屋の3人目からのメッセージは無視
         switch (msg.type) {
             case 'hello':
-                if (this.isHost && this.phase === 'waiting') this._hostStart();
+                if (this.isHost && this.phase === 'waiting') {
+                    this.opponent = readPlayer(msg);
+                    this._hostStart();
+                }
                 break;
             case 'start':
-                if (!this.isHost && (this.phase === 'waiting' || this.phase === 'ended')) this._begin();
+                if (!this.isHost && (this.phase === 'waiting' || this.phase === 'ended')) {
+                    this.opponent = readPlayer(msg);
+                    this._begin();
+                }
                 break;
             case 'rematch':
                 this.oppRematch = true;
@@ -202,7 +222,7 @@ export class OnlineRoom {
     }
 
     _hostStart() {
-        this.send('start');
+        this.send('start', this.me);
         this._begin();
     }
 

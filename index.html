@@ -40,6 +40,10 @@
         <header class="home-header">
             <h1 class="logo"><span class="logo-blocks" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span data-app-name>TETLIKE</span></h1>
             <div class="header-actions">
+                <button class="account-btn" id="accountBtn" aria-label="ログイン・新規登録">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+                    <span id="accountLabel">ログイン</span>
+                </button>
                 <button class="icon-btn" data-open="settingsModal" aria-label="設定">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
                 </button>
@@ -256,7 +260,7 @@
         <div class="sheet">
             <button class="sheet-close icon-btn" data-close aria-label="閉じる"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
             <div class="sheet-title">AI対戦</div>
-            <p class="sheet-desc">2ライン以上まとめて消すと、相手におじゃまラインを送れます。</p>
+            <p class="sheet-desc">2ライン以上まとめて消すか、RENをつなぐと、相手におじゃまラインを送れます。</p>
             <div class="difficulty-list">
                 <button class="diff-btn" data-difficulty="easy"><i style="--c:#4ee07a"></i>Easy</button>
                 <button class="diff-btn" data-difficulty="normal"><i style="--c:#ffd23f"></i>Normal</button>
@@ -272,10 +276,86 @@
         <div class="sheet">
             <button class="sheet-close icon-btn" data-close aria-label="閉じる"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
             <div class="sheet-title">名前</div>
-            <p class="sheet-desc">世界ランキングに表示されます（16文字まで）。変えると、今までの記録の名前も全部変わります。</p>
+            <p class="sheet-desc">世界ランキングに表示されます（16文字まで）。変えると、今までの記録の名前も全部変わります。ほかの人が使っている名前は付けられません。</p>
             <input type="text" id="nameInput" class="input" maxlength="16" autocomplete="off" placeholder="名前">
             <div class="register-msg" id="nameMsg"></div>
             <button class="btn btn-primary" id="nameSaveBtn">保存</button>
+        </div>
+    </div>
+
+    <!-- アカウント（新規登録・ログイン・メニュー・パスワード変更） -->
+    <div id="accountModal" class="overlay modal hidden">
+        <div class="sheet account-sheet">
+            <button class="sheet-close icon-btn" data-close aria-label="閉じる"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+            <div class="sheet-title" id="accountTitle">アカウント</div>
+
+            <form id="authForm" class="account-form" novalidate>
+                <div class="seg seg-wide" id="authSeg" role="tablist">
+                    <button type="button" class="active" data-auth="register" role="tab">新規登録</button>
+                    <button type="button" data-auth="login" role="tab">ログイン</button>
+                </div>
+                <p class="sheet-desc" id="authDesc"></p>
+                <label class="field" for="authName"><span>名前</span></label>
+                <input type="text" id="authName" name="username" class="input" maxlength="16" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ランキングに出る名前">
+                <label class="field" for="authPass"><span>パスワード</span><small id="authPassNote">8文字以上</small></label>
+                <div class="pw-wrap">
+                    <input type="password" id="authPass" name="password" class="input" autocomplete="new-password">
+                    <button type="button" class="pw-toggle" data-toggle-pw="authPass" aria-pressed="false">表示</button>
+                </div>
+                <p class="account-hint" id="authHint">メールアドレスは使わないので、忘れると自分では再設定できません。どこかに控えておいてください。</p>
+                <button type="submit" class="btn btn-primary" id="authSubmit">登録する</button>
+            </form>
+
+            <div id="accountConfirm" class="account-form hidden">
+                <p class="sheet-desc">ログインすると、登録しないで遊んでいたこの端末の<b>名前・段位・世界ランキングの記録</b>は、ログインするアカウントに引き継がれません。あとから戻すこともできません。</p>
+                <p class="sheet-desc">はじめて登録する人は、戻って「新規登録」を選ぶと引き継げます。</p>
+                <div class="sheet-actions">
+                    <button type="button" class="btn btn-ghost" id="confirmBackBtn">戻る</button>
+                    <button type="button" class="btn btn-primary" id="confirmLoginBtn">ログイン</button>
+                </div>
+            </div>
+
+            <div id="accountMenu" class="account-form hidden">
+                <div class="account-id">
+                    <div class="account-name" id="accountName"></div>
+                    <div class="account-dan" id="accountDan"></div>
+                </div>
+                <div class="sheet-actions vertical">
+                    <button type="button" class="btn btn-ghost" id="accountNameBtn">名前を変更</button>
+                    <button type="button" class="btn btn-ghost" id="accountPwBtn">パスワードを変更</button>
+                    <button type="button" class="btn btn-ghost" id="logoutBtn">ログアウト</button>
+                </div>
+            </div>
+
+            <form id="passwordForm" class="account-form hidden" novalidate>
+                <input type="text" id="pwUser" name="username" autocomplete="username" class="visually-hidden" tabindex="-1" aria-hidden="true" readonly>
+                <label class="field" for="pwCurrent"><span>今のパスワード</span></label>
+                <div class="pw-wrap">
+                    <input type="password" id="pwCurrent" class="input" autocomplete="current-password">
+                    <button type="button" class="pw-toggle" data-toggle-pw="pwCurrent" aria-pressed="false">表示</button>
+                </div>
+                <label class="field" for="pwNew"><span>新しいパスワード</span><small>8文字以上</small></label>
+                <div class="pw-wrap">
+                    <input type="password" id="pwNew" class="input" autocomplete="new-password">
+                    <button type="button" class="pw-toggle" data-toggle-pw="pwNew" aria-pressed="false">表示</button>
+                </div>
+                <div class="sheet-actions">
+                    <button type="button" class="btn btn-ghost" id="pwBackBtn">戻る</button>
+                    <button type="submit" class="btn btn-primary">変更する</button>
+                </div>
+            </form>
+
+            <div class="register-msg" id="accountMsg" role="status"></div>
+        </div>
+    </div>
+
+    <!-- オンライン対戦の開始画面 -->
+    <div id="vsOverlay" class="overlay vs hidden">
+        <div class="vs-inner">
+            <div class="vs-player me"><div class="vs-tag">あなた</div><div class="vs-name" id="vsMeName"></div><div class="vs-dan" id="vsMeDan"></div></div>
+            <div class="vs-mark" aria-hidden="true">VS</div>
+            <div class="vs-player opp"><div class="vs-tag">相手</div><div class="vs-name" id="vsOppName"></div><div class="vs-dan" id="vsOppDan"></div></div>
+            <div class="vs-count num" id="vsCount" aria-live="assertive"></div>
         </div>
     </div>
 
@@ -355,7 +435,7 @@
                     <li><b>1分間スプリント</b>：60秒で何ライン消せるか</li>
                     <li><b>タイムアタック</b>：10/20/40/100ラインを消すまでのタイム</li>
                     <li><b>練習</b>：ミノが落ちてこない。直前の操作を戻せる</li>
-                    <li><b>AI対戦</b>：2ライン以上消すとおじゃまラインを送れる。6段階</li>
+                    <li><b>AI対戦</b>：2ライン以上消すか、RENをつなぐとおじゃまラインを送れる。6段階</li>
                     <li><b>段位認定</b>：Easyから順にAIと2本先取で戦い、負けたところで段位が決まる。記録されるのは過去最高の段位
                         <dl class="dan-table">
                             <dt>Easyに負け</dt><dd style="color:#c8834a">ビギナー</dd>
@@ -395,12 +475,17 @@
 
             <div class="info-section">
                 <h3>ルール</h3>
-                <p>ミノは地面に着いてから0.5秒で固定されます。その間に動かしたり回したりすると固定までの時間が延びます（15回まで）。回転はSRS準拠なので、T-spinもねらえます。ホールドは1つのミノにつき1回までです。</p>
+                <p>ミノは地面に着いてから0.5秒で固定されます。その間に動かしたり回したりすると固定までの時間が延びます（15回まで）。回転はSRS準拠なので、T-spinもねらえます。ホールドは1つのミノにつき1回までです。対戦では、RENをつなぐほど送れるおじゃまが増えます（3RENで+1、12REN以上で最大+5）。</p>
             </div>
 
             <div class="info-section">
                 <h3>世界ランキング</h3>
                 <p>ゲームが終わると、今週の自己ベストを更新したときに自動で世界ランキングに記録されます。ランキングには1人1行、自己ベストが載ります。名前の色は段位の色です（灰色は未認定）。</p>
+            </div>
+
+            <div class="info-section">
+                <h3>アカウント</h3>
+                <p>登録しなくても遊べます。右上の「ログイン」から名前とパスワードを登録すると、今の記録と段位を引き継いだまま、ほかの端末でも同じアカウントで遊べます。パスワードを忘れると自分では再設定できないので、控えておいてください。ランキングの「自分」タブとモードのベスト表示は、端末ごとの記録です。</p>
             </div>
 
             <div class="info-section">

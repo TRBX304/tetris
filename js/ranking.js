@@ -7,10 +7,10 @@ import { getAccessToken } from './auth.js';
 const FN = `${SUPABASE_URL}/functions/v1`;
 
 // ログインできていればユーザーのトークン、できなければ anon キーで呼ぶ
-async function headers(requireUser = false) {
+async function headers(requireUser = false, force = false) {
     let token = SUPABASE_ANON_KEY;
     try {
-        token = await getAccessToken();
+        token = await getAccessToken(force);
     } catch (e) {
         if (requireUser) throw e;
     }
@@ -18,16 +18,18 @@ async function headers(requireUser = false) {
 }
 
 async function post(fn, body, requireUser = true) {
-    const res = await fetch(`${FN}/${fn}`, {
-        method: 'POST', headers: await headers(requireUser), body: JSON.stringify(body)
+    const send = async (force) => fetch(`${FN}/${fn}`, {
+        method: 'POST', headers: await headers(requireUser, force), body: JSON.stringify(body)
     });
+    let res = await send(false);
+    if (res.status === 401 && requireUser) res = await send(true);   // ログインが古くなっていたら更新してもう一度
     const data = await res.json().catch(() => ({}));
     if (!res.ok && (!data.error || res.status >= 500)) data.error = `http_${res.status}`;
     return data;
 }
 
 // ===========================================
-// 1プレイ分のセッション。操作ログをバッファして2秒ごとに送る
+// 1プレイ分のセッション。操作ログをバッファして5秒ごとに送る
 // ===========================================
 export class RankingSession {
     constructor(seed, mode) {
@@ -42,7 +44,7 @@ export class RankingSession {
     }
 
     async start() {
-        this.timer = setInterval(() => this.flush(), 2000);
+        this.timer = setInterval(() => this.flush(), 5000);   // 長いゲームでも行数が増えすぎないように5秒ごと
         try {
             const res = await fetch(`${FN}/session-start`, {
                 method: 'POST', headers: await headers(false),
@@ -143,6 +145,13 @@ export async function fetchWorldRanking(mode, period = 'all') {
 export const fetchMe = () => post('player', { action: 'me' });
 export const saveName = (name) => post('player', { action: 'set_name', name });
 export const fetchDanStats = () => post('player', { action: 'stats' }, false);
+
+// ===========================================
+// アカウント（名前＋パスワード）
+// ===========================================
+export const accountRegister = (name, password) => post('account', { action: 'register', name, password });
+export const accountLogin = (name, password) => post('account', { action: 'login', name, password }, false);
+export const accountChangePassword = (current, password) => post('account', { action: 'change_password', current, password });
 
 // ===========================================
 // 段位認定

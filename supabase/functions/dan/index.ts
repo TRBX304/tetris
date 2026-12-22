@@ -16,7 +16,7 @@ import { CORS, json, adminClient, getUserId, ensurePlayer } from '../_shared/com
 
 const STAGE_COUNT = 6;
 const WINS_TO_ADVANCE = 2;
-const MIN_WIN_MS = 20_000;                 // これより短い時間での勝ちは受け付けない
+const MIN_WIN_MS = 17_000;                 // これより短い時間での勝ちは受け付けない
 const CHALLENGE_TTL_MS = 3 * 60 * 60_000;  // 3時間たった挑戦は無効
 const STAGE_NAMES = ['easy', 'normal', 'hard', 'expert', 'master', 'inferno'];
 

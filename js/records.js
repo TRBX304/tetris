@@ -85,3 +85,12 @@ export function saveWeekBest(mode, value) {
     all[mode] = { week: weekKey(), value };
     try { localStorage.setItem(WEEK_KEY, JSON.stringify(all)); } catch { /* ignore */ }
 }
+
+// 別のアカウントに切り替えたとき（前のアカウントの自己ベストで判定しないように）
+export function clearWeekBest() {
+    try { localStorage.removeItem(WEEK_KEY); } catch { /* ignore */ }
+}
+
+export function hasWeekBest() {
+    try { return !!localStorage.getItem(WEEK_KEY); } catch { return false; }
+}
